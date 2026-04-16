@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Timekeeper</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0e0e0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Timekeeper">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e0f;
+    --surface: #161618;
+    --surface2: #1e1e21;
+    --border: #2a2a2e;
+    --accent-gold: #c9a84c;
+    --accent-teal: #4cc9b0;
+    --accent-rose: #c94c6a;
+    --text: #e8e6e0;
+    --text-dim: #7a7870;
+    --text-mid: #b0ada5;
+    --radius: 4px;
+    --card-w: 320px;
+  }
+
+  html { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    min-height: -webkit-fill-available;
+    overflow-x: hidden;
+  }
+
+  /* Grain overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.35;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 28px 40px;
+    padding-top: calc(28px + env(safe-area-inset-top));
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: rgba(14,14,15,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.4rem;
+    letter-spacing: 0.05em;
+    color: var(--accent-gold);
+  }
+
+  .logo span {
+    font-style: italic;
+    color: var(--text-mid);
+    font-size: 0.9rem;
+    display: block;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.1em;
+    margin-top: -2px;
+  }
+
+  .add-btn {
+    background: var(--accent-gold);
+    color: #0e0e0f;
+    border: none;
+    padding: 10px 22px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: all 0.2s;
+  }
+  .add-btn:hover { background: #e0bb62; transform: translateY(-1px); }
+  .add-btn:active { transform: translateY(0); }
+
+  /* Main layout */
+  main {
+    padding: 48px 40px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  .section-label {
+    font-size: 0.65rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 20px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-label em {
+    color: var(--accent-gold);
+    font-style: normal;
+    margin-left: 8px;
+    font-size: 0.6rem;
+  }
+
+  /* Card grid */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr));
+    gap: 20px;
+    margin-bottom: 60px;
+  }
+
+  /* Individual card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px 26px 22px;
+    position: relative;
+    transition: border-color 0.2s, transform 0.2s;
+    animation: cardIn 0.35s ease both;
+  }
+  @keyframes cardIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .card:hover { border-color: #3a3a3e; transform: translateY(-2px); }
+
+  .card-type-bar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .card.countdown .card-type-bar { background: var(--accent-gold); }
+  .card.countup   .card-type-bar { background: var(--accent-teal); }
+
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 18px;
+  }
+
+  .card-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.15rem;
+    line-height: 1.3;
+    color: var(--text);
+    max-width: 200px;
+  }
+
+  .card-tag {
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+  .card.countdown .card-tag { color: var(--accent-gold); background: rgba(201,168,76,0.12); }
+  .card.countup   .card-tag { color: var(--accent-teal); background: rgba(76,201,176,0.12); }
+
+  /* Big number display */
+  .card-number {
+    font-size: 4.2rem;
+    font-weight: 300;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    margin: 8px 0 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .card.countdown .card-number { color: var(--accent-gold); }
+  .card.countup   .card-number { color: var(--accent-teal); }
+
+  .card-unit {
+    font-size: 0.65rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 16px;
+  }
+
+  /* Breakdown row */
+  .card-breakdown {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .breakdown-item {
+    font-size: 0.68rem;
+    color: var(--text-dim);
+  }
+  .breakdown-item strong {
+    color: var(--text-mid);
+    font-weight: 400;
+  }
+
+  /* Date info */
+  .card-date {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    letter-spacing: 0.08em;
+    margin-bottom: 16px;
+  }
+
+  /* Card actions */
+  .card-actions {
+    display: flex;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .card-actions button {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 6px 12px;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: all 0.15s;
+  }
+  .card-actions button:hover { border-color: #555; color: var(--text); }
+  .card-actions .delete-btn:hover { border-color: var(--accent-rose); color: var(--accent-rose); }
+  .card-actions .reset-btn:hover  { border-color: var(--accent-teal); color: var(--accent-teal); }
+
+  /* Inline confirm bar */
+  .confirm-bar {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    animation: cardIn 0.18s ease both;
+  }
+  .confirm-bar.visible { display: flex; }
+  .confirm-bar span {
+    font-size: 0.62rem;
+    color: var(--text-mid);
+    letter-spacing: 0.06em;
+    flex: 1;
+  }
+  .confirm-bar .confirm-yes {
+    background: var(--accent-rose);
+    color: #fff;
+    border: none;
+    padding: 5px 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+  }
+  .confirm-bar .confirm-yes.teal { background: var(--accent-teal); color: #0e0e0f; }
+  .confirm-bar .confirm-no {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 5px 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.62rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+  }
+
+  /* Empty state */
+  .empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 80px 20px;
+    color: var(--text-dim);
+  }
+  .empty-icon { font-size: 2.5rem; margin-bottom: 16px; opacity: 0.4; }
+  .empty p { font-size: 0.8rem; letter-spacing: 0.06em; }
+
+  /* Modal */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  .modal-overlay.hidden { display: none; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 36px 32px;
+    width: 100%;
+    max-width: 480px;
+    animation: slideUp 0.25s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(20px); opacity: 0; }
+    to   { transform: translateY(0); opacity: 1; }
+  }
+
+  .modal h2 {
+    font-family: 'Playfair Display', serif;
+    font-size: 1.5rem;
+    margin-bottom: 28px;
+    color: var(--accent-gold);
+  }
+
+  .form-group {
+    margin-bottom: 20px;
+  }
+  .form-group label {
+    display: block;
+    font-size: 0.65rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .form-group input,
+  .form-group select {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.85rem;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .form-group input:focus,
+  .form-group select:focus { border-color: var(--accent-gold); }
+  .form-group select option { background: var(--surface2); }
+
+  /* Type toggle */
+  .type-toggle {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .type-toggle label {
+    flex: 1;
+    margin: 0;
+    cursor: pointer;
+  }
+  .type-toggle input[type=radio] { display: none; }
+  .type-toggle .toggle-opt {
+    display: block;
+    text-align: center;
+    padding: 10px;
+    font-size: 0.65rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    transition: all 0.15s;
+    user-select: none;
+  }
+  .type-toggle input:checked + .toggle-opt {
+    background: var(--accent-gold);
+    color: #0e0e0f;
+  }
+  .type-toggle label:last-child input:checked + .toggle-opt {
+    background: var(--accent-teal);
+    color: #0e0e0f;
+  }
+
+  .hint {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    margin-top: 6px;
+    letter-spacing: 0.05em;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 28px;
+  }
+  .modal-actions .save-btn {
+    flex: 1;
+    background: var(--accent-gold);
+    color: #0e0e0f;
+    border: none;
+    padding: 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: background 0.15s;
+  }
+  .modal-actions .save-btn:hover { background: #e0bb62; }
+  .modal-actions .cancel-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    padding: 12px 20px;
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: all 0.15s;
+  }
+  .modal-actions .cancel-btn:hover { border-color: #555; color: var(--text); }
+
+  /* Responsive */
+  @media (max-width: 600px) {
+    header { padding: 20px; }
+    main { padding: 32px 20px; }
+    .logo { font-size: 1.1rem; }
+    .card-number { font-size: 3.4rem; }
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    Timekeeper
+    <span>— event tracker</span>
+  </div>
+  <button class="add-btn" onclick="openModal()">+ Add Event</button>
+</header>
+
+<main>
+  <!-- Countdown section -->
+  <div id="countdown-section" style="display:none">
+    <div class="section-label">Counting Down <em id="countdown-count"></em></div>
+    <div class="cards" id="countdown-cards"></div>
+  </div>
+
+  <!-- Countup section -->
+  <div id="countup-section" style="display:none">
+    <div class="section-label">Counting Up <em id="countup-count"></em></div>
+    <div class="cards" id="countup-cards"></div>
+  </div>
+
+  <!-- Empty state -->
+  <div id="empty-state">
+    <div class="cards">
+      <div class="empty">
+        <div class="empty-icon">◎</div>
+        <p>No events yet. Add one to begin tracking.</p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Add / Edit Modal -->
+<div class="modal-overlay hidden" id="modal-overlay">
+  <div class="modal">
+    <h2 id="modal-title">New Event</h2>
+
+    <div class="form-group">
+      <label>Event Name</label>
+      <input type="text" id="f-name" placeholder="e.g. Sarah's Birthday" maxlength="60">
+    </div>
+
+    <div class="form-group">
+      <label>Type</label>
+      <div class="type-toggle">
+        <label>
+          <input type="radio" name="f-type" value="countdown" checked>
+          <span class="toggle-opt">⬇ Countdown</span>
+        </label>
+        <label>
+          <input type="radio" name="f-type" value="countup">
+          <span class="toggle-opt">⬆ Count Up</span>
+        </label>
+      </div>
+      <p class="hint" id="type-hint">Counts down to a future date.</p>
+    </div>
+
+    <div class="form-group">
+      <label id="date-label">Target Date</label>
+      <input type="date" id="f-date">
+      <p class="hint" id="date-hint">Pick the date of the event.</p>
+    </div>
+
+    <div class="form-group">
+      <label>Emoji / Icon <span style="color:#555">(optional)</span></label>
+      <input type="text" id="f-emoji" placeholder="🎂" maxlength="4">
+    </div>
+
+    <div class="modal-actions">
+      <button class="cancel-btn" onclick="closeModal()">Cancel</button>
+      <button class="save-btn" onclick="saveEvent()">Save Event</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Data ────────────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'timekeeper_events_v2';
+
+function loadEvents() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+
+function saveEvents(events) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+}
+
+let events = loadEvents();
+let editingId = null;
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function today() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function parseLocalDate(str) {
+  // str is "YYYY-MM-DD", parse as local time
+  const [y, m, d] = str.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function daysDiff(dateStr) {
+  const target = parseLocalDate(dateStr);
+  const t = today();
+  const diff = Math.round((target - t) / 86400000);
+  return diff; // negative = past
+}
+
+function formatDate(str) {
+  const d = parseLocalDate(str);
+  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+function breakdownFromDays(absDays) {
+  const years  = Math.floor(absDays / 365);
+  const months = Math.floor((absDays % 365) / 30);
+  const days   = absDays % 30;
+  const parts  = [];
+  if (years)  parts.push(`<strong>${years}</strong> yr`);
+  if (months) parts.push(`<strong>${months}</strong> mo`);
+  parts.push(`<strong>${days}</strong> d`);
+  return parts.map(p => `<span class="breakdown-item">${p}</span>`).join('');
+}
+
+// ─── Render ──────────────────────────────────────────────────────────────────
+function render() {
+  const countdowns = events.filter(e => e.type === 'countdown');
+  const countups   = events.filter(e => e.type === 'countup');
+
+  const cdSection = document.getElementById('countdown-section');
+  const cuSection = document.getElementById('countup-section');
+  const emptyState = document.getElementById('empty-state');
+
+  cdSection.style.display = countdowns.length ? 'block' : 'none';
+  cuSection.style.display = countups.length   ? 'block' : 'none';
+  emptyState.style.display = events.length    ? 'none'  : 'block';
+
+  document.getElementById('countdown-count').textContent = countdowns.length;
+  document.getElementById('countup-count').textContent   = countups.length;
+
+  renderCards('countdown-cards', countdowns);
+  renderCards('countup-cards',   countups);
+}
+
+function renderCards(containerId, list) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  list.forEach(ev => {
+    container.appendChild(buildCard(ev));
+  });
+}
+
+function buildCard(ev) {
+  const diff = daysDiff(ev.date);
+  const isCountdown = ev.type === 'countdown';
+  const absDays = Math.abs(diff);
+
+  // For countdowns: diff > 0 means future; diff < 0 means past
+  // For countups: we show elapsed days since the date (past dates make sense)
+  let mainNumber, unitLabel, statusNote;
+
+  if (isCountdown) {
+    if (diff > 0) {
+      mainNumber = diff;
+      unitLabel  = diff === 1 ? 'day to go' : 'days to go';
+      statusNote = `On ${formatDate(ev.date)}`;
+    } else if (diff === 0) {
+      mainNumber = '🎉';
+      unitLabel  = 'today!';
+      statusNote = formatDate(ev.date);
+    } else {
+      mainNumber = absDays;
+      unitLabel  = 'days ago';
+      statusNote = `Was ${formatDate(ev.date)}`;
+    }
+  } else {
+    // countup: days since the start date
+    if (diff <= 0) {
+      mainNumber = absDays;
+      unitLabel  = absDays === 1 ? 'day' : 'days';
+      statusNote = `Since ${formatDate(ev.date)}`;
+    } else {
+      mainNumber = 0;
+      unitLabel  = 'days (starts in future)';
+      statusNote = `Starts ${formatDate(ev.date)}`;
+    }
+  }
+
+  const card = document.createElement('div');
+  card.className = `card ${ev.type}`;
+  card.dataset.id = ev.id;
+
+  const showBreakdown = typeof mainNumber === 'number' && absDays > 6;
+
+  card.innerHTML = `
+    <div class="card-type-bar"></div>
+    <div class="card-header">
+      <div class="card-title">${ev.emoji ? ev.emoji + ' ' : ''}${escHtml(ev.name)}</div>
+      <div class="card-tag">${isCountdown ? 'countdown' : 'count up'}</div>
+    </div>
+    <div class="card-number">${mainNumber}</div>
+    <div class="card-unit">${unitLabel}</div>
+    ${showBreakdown ? `<div class="card-breakdown">${breakdownFromDays(absDays)}</div>` : ''}
+    <div class="card-date">${statusNote}</div>
+    <div class="card-actions">
+      <button data-action="edit"   data-id="${ev.id}">Edit</button>
+      ${ev.type === 'countup' ? `<button class="reset-btn" data-action="show-reset" data-id="${ev.id}">Reset</button>` : ''}
+      <button class="delete-btn"   data-action="show-delete" data-id="${ev.id}">Delete</button>
+    </div>
+    <div class="confirm-bar" id="confirm-${ev.id}-delete">
+      <span>Delete this event?</span>
+      <button class="confirm-yes" data-action="delete" data-id="${ev.id}">Yes, delete</button>
+      <button class="confirm-no"  data-action="hide-delete" data-id="${ev.id}">Cancel</button>
+    </div>
+    <div class="confirm-bar" id="confirm-${ev.id}-reset">
+      <span>Reset to today?</span>
+      <button class="confirm-yes teal" data-action="reset" data-id="${ev.id}">Yes, reset</button>
+      <button class="confirm-no"       data-action="hide-reset" data-id="${ev.id}">Cancel</button>
+    </div>
+  `;
+  return card;
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─── Modal ───────────────────────────────────────────────────────────────────
+function openModal(id) {
+  editingId = id || null;
+  const overlay = document.getElementById('modal-overlay');
+  overlay.classList.remove('hidden');
+
+  if (id) {
+    const ev = events.find(e => e.id === id);
+    document.getElementById('modal-title').textContent = 'Edit Event';
+    document.getElementById('f-name').value  = ev.name;
+    document.getElementById('f-date').value  = ev.date;
+    document.getElementById('f-emoji').value = ev.emoji || '';
+    document.querySelector(`input[name="f-type"][value="${ev.type}"]`).checked = true;
+  } else {
+    document.getElementById('modal-title').textContent = 'New Event';
+    document.getElementById('f-name').value  = '';
+    document.getElementById('f-date').value  = new Date().toISOString().slice(0,10);
+    document.getElementById('f-emoji').value = '';
+    document.querySelector(`input[name="f-type"][value="countdown"]`).checked = true;
+  }
+  updateTypeHints();
+  document.getElementById('f-name').focus();
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.add('hidden');
+  editingId = null;
+}
+
+function updateTypeHints() {
+  const type = document.querySelector('input[name="f-type"]:checked').value;
+  const hint = document.getElementById('type-hint');
+  const dateLabel = document.getElementById('date-label');
+  const dateHint  = document.getElementById('date-hint');
+  if (type === 'countdown') {
+    hint.textContent = 'Counts down to a future date.';
+    dateLabel.textContent = 'Target Date';
+    dateHint.textContent  = 'Pick the date of the upcoming event.';
+  } else {
+    hint.textContent = 'Counts up from a start date (e.g. incident-free days).';
+    dateLabel.textContent = 'Start Date';
+    dateHint.textContent  = 'Pick when you started counting.';
+  }
+}
+
+document.querySelectorAll('input[name="f-type"]').forEach(r => {
+  r.addEventListener('change', updateTypeHints);
+});
+
+// Close on overlay click
+document.getElementById('modal-overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+// ESC to close
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+function saveEvent() {
+  const name  = document.getElementById('f-name').value.trim();
+  const date  = document.getElementById('f-date').value;
+  const type  = document.querySelector('input[name="f-type"]:checked').value;
+  const emoji = document.getElementById('f-emoji').value.trim();
+
+  if (!name) { document.getElementById('f-name').focus(); return; }
+  if (!date)  { document.getElementById('f-date').focus(); return; }
+
+  if (editingId) {
+    const idx = events.findIndex(e => e.id === editingId);
+    events[idx] = { ...events[idx], name, date, type, emoji };
+  } else {
+    events.push({ id: uid(), name, date, type, emoji });
+  }
+
+  saveEvents(events);
+  closeModal();
+  render();
+}
+
+// ─── Actions ─────────────────────────────────────────────────────────────────
+// ─── Actions (event delegation — no inline onclick ids) ───────────────────────
+document.addEventListener('click', function(e) {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const id     = btn.dataset.id;
+
+  if (action === 'edit') {
+    openModal(id);
+  } else if (action === 'show-delete') {
+    document.querySelectorAll('.confirm-bar.visible').forEach(el => el.classList.remove('visible'));
+    const bar = document.getElementById('confirm-' + id + '-delete');
+    if (bar) bar.classList.add('visible');
+  } else if (action === 'show-reset') {
+    document.querySelectorAll('.confirm-bar.visible').forEach(el => el.classList.remove('visible'));
+    const bar = document.getElementById('confirm-' + id + '-reset');
+    if (bar) bar.classList.add('visible');
+  } else if (action === 'hide-delete') {
+    const bar = document.getElementById('confirm-' + id + '-delete');
+    if (bar) bar.classList.remove('visible');
+  } else if (action === 'hide-reset') {
+    const bar = document.getElementById('confirm-' + id + '-reset');
+    if (bar) bar.classList.remove('visible');
+  } else if (action === 'delete') {
+    events = events.filter(function(ev) { return ev.id !== id; });
+    saveEvents(events);
+    render();
+  } else if (action === 'reset') {
+    var todayStr = new Date().toISOString().slice(0, 10);
+    events = events.map(function(ev) { return ev.id === id ? Object.assign({}, ev, { date: todayStr }) : ev; });
+    saveEvents(events);
+    render();
+  }
+});
+
+// ─── Live tick (refresh every minute) ────────────────────────────────────────
+render();
+setInterval(render, 60000);
+
+// ─── Service Worker registration ─────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(function() {});
+}
+</script>
+</body>
+</html>
